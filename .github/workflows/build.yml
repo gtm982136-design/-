@@ -1,0 +1,72 @@
+name: Build Android (Godot)
+on:
+  push:
+  workflow_dispatch:
+env:
+  GODOT_VERSION: "4.3"
+jobs:
+  export-android:
+    name: Export Android debug APK
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the uploaded zip
+        run: |
+          command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
+          mkdir game
+          unzip -q "$(ls *.zip | head -1)" -d game
+      - name: Setup Godot templates
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+      - name: Android signing and SDK settings
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android -keystore debug.keystore -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          mv debug.keystore /root/debug.keystore
+          mkdir -v -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          export/android/debug_keystore = "/root/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/force_system_user = false
+          export/android/timestamping_authority_url = ""
+          export/android/shutdown_adb_on_exit = true
+          EOF
+      - name: Import project
+        run: godot --headless --verbose --editor --quit || true
+        working-directory: game
+      - name: Export APK
+        run: |
+          mkdir -v -p build/android
+          godot --headless --verbose --export-debug "Android Debug" build/android/harb-almamalik-debug.apk
+        working-directory: game
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harb-almamalik-godot-apk
+          path: game/build/android/*.apk
+          if-no-files-found: error
+  unit-tests:
+    name: Unit tests (does not block the APK)
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the uploaded zip
+        run: |
+          command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
+          mkdir game
+          unzip -q "$(ls *.zip | head -1)" -d game
+      - name: Import project
+        run: godot --headless --verbose --editor --quit || true
+        working-directory: game
+      - name: Run tests
+        run: godot --headless --path . --script res://tests/run_tests.gd
+        working-directory: game
