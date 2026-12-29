@@ -16,7 +16,7 @@ jobs:
         run: |
           command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
           mkdir game
-          unzip -q "$(ls *.zip | head -1)" -d game
+          unzip -q "$(ls *.zip | sort -V | tail -1)" -d game
       - name: Setup Godot templates
         run: |
           mkdir -v -p ~/.local/share/godot/export_templates/
@@ -66,7 +66,7 @@ jobs:
         run: |
           command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
           mkdir game
-          unzip -q "$(ls *.zip | head -1)" -d game
+          unzip -q "$(ls *.zip | sort -V | tail -1)" -d game
       - name: Import project
         run: godot --headless --verbose --editor --quit || true
         working-directory: game
