@@ -136,3 +136,26 @@ jobs:
       - name: Run tests
         run: godot --headless --path . --script res://tests/run_tests.gd
         working-directory: game
+
+  script-check:
+    name: Script errors (red means the game will not start)
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the uploaded zip
+        run: |
+          command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)
+          mkdir game
+          unzip -q "$(ls *.zip | sort -V | tail -1)" -d game
+      - name: Import project
+        run: godot --headless --editor --quit || true
+        working-directory: game
+      - name: Check every script
+        working-directory: game
+        run: |
+          timeout 120 godot --headless --path . res://tools/check.tscn > check.log 2>&1 || true
+          cat check.log
+          grep -q "checked, broken: 0" check.log
+          ! grep -E "SCRIPT ERROR|Parse Error" check.log
